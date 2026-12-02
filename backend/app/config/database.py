@@ -1,7 +1,8 @@
 import json
 import logging
 from datetime import datetime
-from typing import Any, Optional
+from typing import Any, Dict, Optional
+from urllib.parse import quote_plus, unquote_plus
 
 from bson import ObjectId
 import certifi
@@ -34,6 +35,18 @@ def _decode_hook(obj: dict) -> Any:
     return obj
 
 
+def _escape_mongo_uri(uri: str) -> str:
+    """Safely RFC-3986 escape username/password in mongodb:// or mongodb+srv:// URIs."""
+    if "://" not in uri or "@" not in uri:
+        return uri
+    scheme, rest = uri.split("://", 1)
+    creds, host_part = rest.rsplit("@", 1)
+    if ":" not in creds:
+        return uri
+    user, pwd = creds.split(":", 1)
+    return f"{scheme}://{quote_plus(unquote_plus(user))}:{quote_plus(unquote_plus(pwd))}@{host_part}"
+
+
 async def connect_to_mongo() -> AsyncIOMotorDatabase:
     """Connect to MongoDB via Motor, with optional dev-only mock fallback."""
     global _client, _db, _using_mock_db
@@ -49,8 +62,9 @@ async def connect_to_mongo() -> AsyncIOMotorDatabase:
         if settings.MONGODB_URI.startswith("mongodb+srv://") or "tls=true" in settings.MONGODB_URI.lower():
             client_kwargs["tlsCAFile"] = certifi.where()
 
+        safe_uri = _escape_mongo_uri(settings.MONGODB_URI)
         client = AsyncIOMotorClient(
-            settings.MONGODB_URI,
+            safe_uri,
             **client_kwargs,
         )
         await client.admin.command("ping")
