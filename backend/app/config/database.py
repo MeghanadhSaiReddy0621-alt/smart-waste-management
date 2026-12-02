@@ -4,6 +4,7 @@ from datetime import datetime
 from typing import Any, Optional
 
 from bson import ObjectId
+import certifi
 from motor.motor_asyncio import AsyncIOMotorClient, AsyncIOMotorDatabase
 from pymongo import ASCENDING, DESCENDING
 
@@ -41,10 +42,16 @@ async def connect_to_mongo() -> AsyncIOMotorDatabase:
         return _db
 
     try:
+        client_kwargs: Dict[str, Any] = {
+            "serverSelectionTimeoutMS": 10000,
+            "connectTimeoutMS": 10000,
+        }
+        if settings.MONGODB_URI.startswith("mongodb+srv://") or "tls=true" in settings.MONGODB_URI.lower():
+            client_kwargs["tlsCAFile"] = certifi.where()
+
         client = AsyncIOMotorClient(
             settings.MONGODB_URI,
-            serverSelectionTimeoutMS=2500,
-            connectTimeoutMS=2500,
+            **client_kwargs,
         )
         await client.admin.command("ping")
         _client = client
